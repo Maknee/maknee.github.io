@@ -1,0 +1,190 @@
+<aside class="post-rail" id="post-rail" aria-label="On this page" hidden>
+  <p class="post-rail-label">On this page</p>
+  <ol class="post-rail-list" id="post-rail-list"></ol>
+</aside>
+<button type="button" class="post-rail-toggle" id="post-rail-toggle" aria-controls="post-rail" aria-expanded="false" hidden>
+  <span aria-hidden="true">&#9776;</span> Contents
+</button>
+<style>
+.post-rail { position: fixed; top: 7rem; width: 220px; max-height: calc(100vh - 9rem); overflow-y: auto; font-size: .85rem; line-height: 1.35; padding-left: .9rem; padding-right: .5rem; border-left: 1px solid var(--global-divider-color, #e8e6dc); z-index: 30; }
+.post-rail[hidden] { display: none; }
+.post-rail-label { margin: 0 0 .5rem; font-size: .7rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--global-text-color-light, #5e5d59); }
+.post-rail-list, .post-rail-list ol { list-style: none; margin: 0; padding: 0; }
+.post-rail-list li { margin: .2rem 0; }
+.post-rail-list ol { margin: .15rem 0 .4rem .8rem; display: none; }
+.post-rail-list li.is-open > ol { display: block; }
+.post-rail-list a { display: block; padding: .1rem 0 .1rem .6rem; margin-left: -.95rem; border-left: 2px solid transparent; color: var(--global-text-color-light, #5e5d59); text-decoration: none; }
+.post-rail-list > li > a { color: var(--global-text-color, #141413); }
+.post-rail-list a:hover { text-decoration: underline; }
+.post-rail-list a.is-active { color: #d97757; border-left-color: #d97757; font-weight: 600; }
+/* Narrow screens: the rail becomes a panel opened from a floating button. */
+.post-rail.is-panel { top: auto; bottom: calc(4.4rem + env(safe-area-inset-bottom, 0px)); overscroll-behavior: contain; left: 1rem !important; width: min(300px, calc(100vw - 2rem)); max-height: min(70vh, calc(100vh - 4.4rem - 56px - 1rem - env(safe-area-inset-bottom, 0px))); padding: .8rem .8rem .8rem 1.7rem; border: 1px solid var(--global-divider-color, #e8e6dc); border-radius: 10px; background: var(--global-bg-color, #fff); box-shadow: 0 6px 24px rgba(0, 0, 0, .16); }
+.post-rail.is-panel .post-rail-list ol { display: block; }
+.post-rail.is-panel .post-rail-list a { padding-top: .45rem; padding-bottom: .45rem; }
+.post-rail.is-panel .post-rail-list li { margin: 0; }
+.post-rail-toggle { position: fixed; left: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); z-index: 31; min-height: 40px; padding: .45rem .85rem; border: 1px solid #d97757; border-radius: 999px; background: var(--global-bg-color, #fff); color: #c4633f; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; box-shadow: 0 2px 10px rgba(0, 0, 0, .12); }
+.post-rail-toggle[aria-expanded="true"] { background: #d97757; color: #fff; }
+@media (hover: hover) { .post-rail-toggle:hover { background: #d97757; color: #fff; } }
+.post-rail-toggle[hidden] { display: none; }
+/* Slides away while the reader scrolls down so it does not sit over the text; any scroll up brings it back. */
+.post-rail-toggle { transition: transform .2s ease, opacity .2s ease; }
+.post-rail-toggle.is-tucked { transform: translateY(calc(100% + 1.5rem)); opacity: 0; pointer-events: none; }
+@media (max-width: 1000px) { #markdown-content { padding-bottom: 4rem; } }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var rail = document.getElementById('post-rail');
+  var list = document.getElementById('post-rail-list');
+  var toggle = document.getElementById('post-rail-toggle');
+  var content = document.getElementById('markdown-content');
+  if (!content) return;
+
+  // In-page jumps (TOC, overview chart, any #link): trace previews and lazy images above the target
+  // grow after the jump and push the heading down, so keep it aligned under the navbar until the
+  // layout settles or the reader takes over.
+  var holding = false;
+  (function () {
+    if (!('ResizeObserver' in window)) return;
+    var target = null, until = 0, cap = 0, ro = null, timer = null;
+    var STOP_ON = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+    function align() {
+      if (!target) return;
+      var now = Date.now();
+      if (now > until) { stop(); return; }
+      var margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+      var dy = target.getBoundingClientRect().top - margin;
+      if (Math.abs(dy) > 1) window.scrollBy(0, dy);
+      // Keep holding while things are still loading, up to the cap.
+      until = Math.min(cap, Math.max(until, now + 1500));
+      clearTimeout(timer);
+      timer = setTimeout(stop, until - now + 50);
+    }
+    function stop() {
+      target = null;
+      holding = false;
+      clearTimeout(timer);
+      if (ro) { ro.disconnect(); ro = null; }
+      for (var i = 0; i < STOP_ON.length; i++) window.removeEventListener(STOP_ON[i], stop, true);
+    }
+    function hold(hash, ms) {
+      var id = hash && hash.charAt(0) === '#' ? hash.slice(1) : '';
+      try { id = decodeURIComponent(id); } catch (e) { /* keep the raw id */ }
+      var t = id && document.getElementById(id);
+      if (!t) return;
+      stop();
+      target = t;
+      holding = true;
+      var now = Date.now();
+      until = now + ms;
+      cap = now + 8000;
+      for (var i = 0; i < STOP_ON.length; i++) window.addEventListener(STOP_ON[i], stop, { capture: true, passive: true });
+      ro = new ResizeObserver(align);
+      ro.observe(content);
+      timer = setTimeout(stop, ms + 50);
+    }
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest ? e.target.closest('a') : null;
+      var href = a ? a.getAttribute('href') || a.getAttribute('xlink:href') : null;
+      if (!href || href.length < 2 || href.charAt(0) !== '#' || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      // After the browser's own jump (and only if no other handler cancelled it).
+      setTimeout(function () { if (!e.defaultPrevented) hold(href, 3000); }, 0);
+    });
+    window.addEventListener('hashchange', function () { hold(location.hash, 3000); });
+    if (location.hash) hold(location.hash, 5000);
+  })();
+
+  if (!rail || !list || !toggle) return;
+  var heads = content.querySelectorAll('h1[id], h2[id]');
+  var links = [];
+  var current = null;
+  var panel = false;
+  for (var i = 0; i < heads.length; i++) {
+    var h = heads[i];
+    var li = document.createElement('li');
+    var a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.textContent = h.textContent;
+    li.appendChild(a);
+    if (h.tagName === 'H1' || !current) {
+      list.appendChild(li);
+      current = li;
+    } else {
+      var sub = current.querySelector('ol');
+      if (!sub) { sub = document.createElement('ol'); current.appendChild(sub); }
+      sub.appendChild(li);
+    }
+    links.push({ head: h, link: a, item: li });
+  }
+  function setOpen(open) {
+    rail.hidden = !open;
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    // Show the current section when the panel opens.
+    var on = open && panel ? list.querySelector('a.is-active') : null;
+    if (on) rail.scrollTop = Math.max(0, on.offsetTop - rail.clientHeight / 3);
+  }
+  // Keeps a 16 px gutter from the window edge. Only a switch into panel mode closes the panel, so the
+  // resize events fired by a mobile URL bar showing or hiding leave an open panel alone.
+  var placed = false;
+  function place() {
+    var box = content.getBoundingClientRect();
+    var room = box.left - 40 - 16;
+    var wasPanel = panel;
+    panel = room < 160;
+    rail.classList.toggle('is-panel', panel);
+    toggle.hidden = !panel;
+    if (panel) {
+      rail.style.left = '';
+      rail.style.width = '';
+      if (!placed || !wasPanel) setOpen(false);
+      placed = true;
+      return;
+    }
+    placed = true;
+    var w = Math.min(220, room);
+    rail.hidden = false;
+    rail.style.width = w + 'px';
+    rail.style.left = Math.round(Math.max(16, box.left - w - 40)) + 'px';
+  }
+  function activate() {
+    var pick = null;
+    for (var i = 0; i < links.length; i++) {
+      if (links[i].head.getBoundingClientRect().top <= 120) pick = links[i];
+    }
+    for (var j = 0; j < links.length; j++) {
+      links[j].link.classList.toggle('is-active', links[j] === pick);
+    }
+    var open = pick ? pick.item : null;
+    while (open && open.parentNode !== list) open = open.parentNode.parentNode;
+    var tops = list.children;
+    for (var k = 0; k < tops.length; k++) tops[k].classList.toggle('is-open', tops[k] === open);
+  }
+  toggle.addEventListener('click', function (e) {
+    e.stopPropagation();
+    setOpen(rail.hidden);
+  });
+  list.addEventListener('click', function (e) {
+    if (panel && e.target.closest('a')) setOpen(false);
+  });
+  // pointerdown rather than click: iOS Safari sends no click for taps on plain text.
+  document.addEventListener('pointerdown', function (e) {
+    if (panel && !rail.hidden && !rail.contains(e.target) && !toggle.contains(e.target)) setOpen(false);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (panel && e.key === 'Escape') setOpen(false);
+  });
+  // Tuck the Contents button away while reading down; scrolling up (or near the top) shows it again.
+  // Jumps (a link, or the alignment hold above) and an open panel leave it alone.
+  var lastY = window.scrollY;
+  function tuck() {
+    var y = window.scrollY, dy = y - lastY;
+    if (!panel || !rail.hidden || holding || Math.abs(dy) > window.innerHeight || y < 200) toggle.classList.remove('is-tucked');
+    else if (dy > 4) toggle.classList.add('is-tucked');
+    else if (dy < -4) toggle.classList.remove('is-tucked');
+    if (Math.abs(dy) > 4 || holding) lastY = y;
+  }
+  window.addEventListener('scroll', function () { activate(); tuck(); }, { passive: true });
+  window.addEventListener('resize', function () { place(); activate(); });
+  place();
+  activate();
+});
+</script>
