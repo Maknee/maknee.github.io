@@ -213,6 +213,11 @@ include: ["_pages"]
 exclude:
   - assets/images/posts/2026-09-21/traces/**/*.pftrace
   - bin/
+  - tmp/
+  - RUNS/
+  - TMP_GRAPHING/
+  - cuda-checkpointing-standalone.html
+  - cuda-checkpointing-full-standalone.html
   - CONTRIBUTING.md
   - CUSTOMIZE.md
   - Dockerfile
@@ -259,6 +264,10 @@ plugins:
 defaults:
   - scope:
       path: "assets"
+    values:
+      sitemap: false
+  - scope:
+      path: "cv"
     values:
       sitemap: false
 
